@@ -1,4 +1,4 @@
-# Herdr Home
+# Herdr Home Terminal
 
 這是一個 [Herdr](https://herdr.dev) 版面，在側邊欄最上方（Spaces 上面）固定一個 **Home** 入口。
 Home 裡放的是不屬於任何 Space 的一般終端：點一下 Home，工作區就會切換成 Home 自己的終端，
