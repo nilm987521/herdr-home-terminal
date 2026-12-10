@@ -13,7 +13,7 @@ import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, hc, focused, spaces, props, openOverlay, closeOverlay, notify, theme, home, appHome } from "herdr";
 
-const MODE = { mod: "quick-open", kind: "files", title: "Quick open", keys: "⏎ open · esc close" };
+const MODE = { mod: "quick-open", kind: "files", title: "Quick open", keys: "⏎ open · esc close", width: 900, height: 520 };
 
 let starting = false;
 
@@ -42,7 +42,7 @@ async function launch(overlay) {
     }
     const terminal = JSON.parse(r.stdout).address;
     openOverlay({
-      kind: "dialog", modal: true, width: 900, height: 520,
+      kind: "dialog", modal: true, width: MODE.width, height: MODE.height,
       layout: { type: "column", children: [
         { type: "block", size: { px: 34 }, content: { mod: MODE.mod, props: { bar: true, root } } },
         { type: "block", content: { terminal } },
