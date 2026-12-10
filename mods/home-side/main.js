@@ -4,6 +4,7 @@ import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme,
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
+import { HomePart } from "./home.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 
 export default class SheetSide extends View {
@@ -11,6 +12,7 @@ export default class SheetSide extends View {
     const options = props();
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
     this.part = options?.part ?? "spaces";
+    if (this.part === "home" || this.part === "home-bar") { this.home = new HomePart(this.part, cx); return; }
     const persist = !checking();
     if (this.part === "spaces") {
       this.spaces = new SpaceList(cx, persist);
@@ -146,7 +148,8 @@ export default class SheetSide extends View {
           .on_click(toggleSidebar).child("»"))));
   }
 
-  render() {
+  render(cx) {
+    if (this.home) return this.home.render(cx);
     const t = theme();
     if (this.menu) return this.menu.render(t);
     const root = layout();

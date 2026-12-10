@@ -1,4 +1,4 @@
-// While the pinned terminal (mods/pinned-term) is shown, going to a space,
+// While Home (./home.js) is shown, going to a space,
 // tab or pane from the sidebar first puts the work area back.
 import { run as rawRun, layout } from "herdr";
 

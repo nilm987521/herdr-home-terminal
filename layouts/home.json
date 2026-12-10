@@ -226,9 +226,9 @@
           "id": "pinned",
           "type": "block",
           "content": {
-            "mod": "pinned-term",
+            "mod": "home-side",
             "props": {
-              "part": "entry"
+              "part": "home"
             }
           },
           "size": {
@@ -316,9 +316,9 @@
               "id": "solo-tabs",
               "type": "block",
               "content": {
-                "mod": "pinned-term",
+                "mod": "home-side",
                 "props": {
-                  "part": "bar"
+                  "part": "home-bar"
                 }
               },
               "window_drag": true
@@ -481,5 +481,5 @@
     12,
     16
   ],
-  "preview": "mods/pinned-term/preview.svg"
+  "preview": "mods/home-side/preview.svg"
 }

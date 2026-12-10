@@ -1,13 +1,13 @@
-// "Home": a fixed entry at the top of the sidebar for standalone terminals that
-// belong to no space. They live as tabs in the layout stack `solo` (one block
-// `home-<address>` per terminal), all started in the home folder.
-//   part "entry": the sidebar row. Clicking it shows Home (stack `center` → `solo`,
-//                 stack `tabbar` → `solo-tabs`); clicking it again goes back.
-//                 It also keeps the tab list in step with live terminals.
-//   part "bar":   Home's tab bar: its tabs, + for a new one, window buttons.
-import { View, div, svg, image } from "gpui-kit";
+// Home: standalone terminals that belong to no space, in the layout stack `solo`
+// (one block `home-<address>` per terminal), all started in the home folder.
+//   part "home":     the sidebar row. Clicking it shows Home (stack `center` → `solo`,
+//                    stack `tabbar` → `solo-tabs`); clicking it again goes back.
+//                    It also keeps the tab list in step with live terminals.
+//   part "home-bar": Home's tab bar: its tabs, + for a new one, window buttons.
+// Navigation from the sidebar leaves Home through ./back.js.
+import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { nextCommand, layout, focused, terminals, run, hc, theme, checking, home, props, window, settings } from "herdr";
+import { nextCommand, layout, focused, terminals, run, hc, theme, checking, home, window, settings } from "herdr";
 
 const STACKS = { center: ["main", "solo"], tabbar: ["tabs", "solo-tabs"] };
 const HOME = "solo";
@@ -120,13 +120,14 @@ const tabName = (term) => {
   return cwd.split("/").pop() || "/";
 };
 
-export default class PinnedTerm extends View {
-  init(p, cx) {
-    this.part = props()?.part ?? p?.part ?? "entry";
+export class HomePart {
+  // part: "home" (the sidebar entry) or "home-bar" (Home's tab bar).
+  constructor(part, cx) {
+    this.part = part === "home-bar" ? "bar" : "entry";
     if (this.part === "entry" && !checking()) {
       this.tidy(cx);
       cx.timer.every(3000, (cx) => this.tidy(cx));
-      // Keys / CLI: pinned-term.new, pinned-term.close, pinned-term.toggle
+      // Keys / CLI: home-side.new, home-side.close, home-side.toggle
       cx.spawn(async (cx) => {
         for (;;) {
           const c = await nextCommand();
@@ -210,7 +211,7 @@ export default class PinnedTerm extends View {
 
     const count = homeTabs().length;
     const narrow = (this.width ?? 268) < 150;
-    const row = h_flex().id("pinned-term").h(30).flex_none().rounded(7).items_center().gap(9)
+    const row = h_flex().id("home-entry").h(30).flex_none().rounded(7).items_center().gap(9)
       .cursor_pointer().text_size(13)
       .when(on, el => el.bg(t.selected))
       .when(!on, el => el.hover(s => s.bg(t.hover)))
