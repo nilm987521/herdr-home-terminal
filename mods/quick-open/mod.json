@@ -1,2 +1,1 @@
-{ "place": "none", "title": "Quick open", "overlay": { "kind": "popup", "at": "top", "width": 2, "height": 2, "frame": "none" },
-  "palette": [{ "title": "Quick open file", "command": "mod.open", "args": { "name": "quick-open" }, "words": "fzf find file search" }] }
+{"place": "none", "title": "Quick open", "overlay": {"kind": "popup", "at": "top", "width": 2, "height": 2, "frame": "none"}, "palette": [{"title": "Quick open file", "command": "mod.open", "args": {"name": "quick-open"}, "words": "fzf find file search"}], "link_handlers": [{"kind": "file", "pattern": "."}]}

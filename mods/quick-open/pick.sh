@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs inside the hidden terminal the quick-open / quick-grep dialog shows.
 # $1 files | grep, $2 root folder, $3 the shown space's id (local spaces only;
-# may be empty). The pick opens in a new tab running nvim (at the matched line
-# for grep); quitting nvim closes the tab.
+# may be empty). open.sh opens the pick in a new tab running nvim (at the
+# matched line for grep); quitting nvim closes the tab.
 mode=$1 root=$2 space=$3
 export SHELL=/bin/sh  # fzf runs reload/preview commands with $SHELL (fish in Herdr)
 cd "$root" || exit 1
@@ -43,27 +43,4 @@ case $mode in
   *) exit 2 ;;
 esac
 [ -n "$sel" ] || exit 0
-abs="$root/$sel"
-name=$(basename "$sel")${line:+:$line}
-set -- "$abs"
-[ -n "$line" ] && set -- "+$line" "$abs"
-
-if [ -n "$space" ]; then
-  # Start nvim ourselves, labelled into the space under a new tab id: Herdr
-  # adopts it as a tab, and nvim exiting closes that tab (tab.new would show
-  # a shell again after the program ends).
-  tab=tb$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
-  if hc run --bg --keep --no-parent --outlive-parent --cwd "$root" \
-       --label "herdr.space=$space" --label "herdr.tab=$tab" -- nvim "$@" >/dev/null; then
-    i=0
-    while [ $i -lt 25 ]; do
-      herdr-app do tab.rename "$(jq -cn --arg id "$tab" --arg n "$name" '{id: $id, name: $n}')" >/dev/null 2>&1 && break
-      i=$((i + 1)); sleep 0.1
-    done
-    herdr-app do tab.select "$(jq -cn --arg id "$tab" '{id: $id}')" >/dev/null 2>&1
-    exit 0
-  fi
-fi
-
-# Fallback (remote space, or no space): tab.new; the tab keeps a shell after nvim.
-herdr-app do tab.new "$(jq -cn --arg d "$root" --arg n "$name" '{name: $n, argv: (["nvim"] + $ARGS.positional), folder: $d}' --args "$@")" >/dev/null
+exec sh "$(dirname "$0")/open.sh" "$space" "$root/$sel" "$line"

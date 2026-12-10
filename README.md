@@ -20,6 +20,8 @@ Home 裡放的是不屬於任何 Space 的一般終端：點一下 Home，工作
   按 Enter 在新分頁用 nvim 開啟，分頁以檔名命名；離開 nvim 分頁就會關閉。
 - **Search in project（另一個 mod `quick-grep`）**：邊打字邊用 ripgrep 搜尋整個專案的內容，預覽並標示命中的那一行，
   按 Enter 在新分頁用 nvim 跳到 `檔案:行`。
+- **終端裡的 `path:line` 可以點（quick-open 的 link handler）**：Ctrl+點擊終端輸出裡的檔案路徑，例如 `src/main.rs:42:7`，
+  會在新分頁用 nvim 開到那一行那一欄。
 
 其他部分都和 Herdr 預設版面相同：Spaces、Agents、分頁列、Files / Changes，
 以及「設定 > Look」裡的版面選項。
@@ -59,6 +61,7 @@ herdr-app do layout.switch '{"name":"home"}'
 | 回到 Space | 點任一個 Space 或 Agent，或再點一次 **Home** |
 | Quick open | 連按兩次 Shift（需綁定，見下方），或在指令面板（`ctrl-shift-p`）找「Quick open file」 |
 | Search in project | `ctrl-shift-f`（需綁定，見下方），或在指令面板找「Search in project」 |
+| 開啟終端裡的 `path:line` | Ctrl+點擊路徑 |
 
 可選的快捷鍵：以下指令可以寫在 `keys.json`，或用 `herdr-app do` 執行，預設沒有綁定任何按鍵。
 
@@ -103,15 +106,25 @@ herdr-app do layout.switch '{"name":"home"}'
 - Enter 在新分頁執行 `nvim +行號 檔案`，分頁名稱是 `檔名:行號`；Esc 關閉。
 - 需要 `rg`（ripgrep），以及 quick-open 的 `pick.sh`（兩個 mod 共用）。
 
+### 點擊 `path:line`
+
+裝了 quick-open 後，Herdr 第一次載入它時會自動把它加進目前版面的 `link_handlers`，不用另外設定。
+
+- Ctrl+點擊 Herdr 認得的檔案路徑：`file:line`、`file:line:col`、`#L12` 等。新分頁名稱是 `檔名:行號`，
+  從檔案所在的 git repo 根目錄（不在 repo 裡就是檔案的資料夾）啟動，離開 nvim 分頁就會關閉。
+- 這些交回 Herdr 原本的開啟方式：圖片、PDF、Office 文件、壓縮檔、影音、字型、執行檔等，資料夾，以及遠端機器上終端裡的路徑。
+- Home 的終端不屬於任何 Space，從那裡點擊時用 `tab.new` 開在目前的 Space，離開 nvim 後會留下 shell。
+
 ## 它會執行什麼
 
 - 用 `hc run --bg --keep --no-parent --outlive-parent --label herdr.sidebar=1 --cwd ~`
   啟動 Home 的終端，並用 `hc get` 檢查終端是否已經結束。
 - 新增、移除 Home 分頁時，只會修改這個版面（`layout.set`）。
 - 「Move to space」會用 `hc label` 替終端加上 `herdr.space`／`herdr.tab` 標籤（並移除 `herdr.sidebar`），讓 Herdr 把它收進該 Space。
-- Quick open 和 Search in project 用 `hc run --bg --rm` 在一個不屬於任何 Space 的隱藏終端執行 `pick.sh`（fzf），並在對話框中顯示；
+- 三個功能都用 `open.sh` 開檔。Quick open 和 Search in project 用 `hc run --bg --rm` 在一個不屬於任何 Space 的隱藏終端執行 `pick.sh`（fzf），並在對話框中顯示；
   選好後用 `hc run --keep --label herdr.space=… --label herdr.tab=<新 id> -- nvim <檔案>` 開新分頁，
   再用 `tab.rename`、`tab.select` 命名並切過去。遠端機器上的 Space 改用 `tab.new`（離開 nvim 後會留下 shell）。
+- 點擊路徑時，`link.js` 用 `setsid -f` 在背景執行 `open.sh` 後立刻回傳；Herdr 要等 handler 回傳後才會把新終端收成分頁。
 - 不會連網。home-side 不會讀取 Herdr 設定資料夾以外的檔案；quick-open 會讀取目前專案的檔案清單和預覽內容。
 
 ## 檔案
@@ -124,6 +137,8 @@ mods/home-side/          側邊欄：Herdr 的 sheet-side，加上 Home
 mods/quick-open/         Quick open：fzf 搜尋檔案，在新分頁用 nvim 開啟
   main.js                找專案根目錄、啟動 fzf 終端、顯示對話框
   pick.sh                在終端裡跑 fzf（files／grep 兩種模式），開啟選中的檔案
+  open.sh                在新分頁用 nvim 開檔（可帶行、欄），離開 nvim 分頁就關閉
+  link.js                Ctrl+點擊終端裡的路徑時呼叫 open.sh
 mods/quick-grep/         Search in project：rg 搜尋內容，跳到 file:line
   main.js                quick-open/main.js 的複本，只有 MODE 不同（mod 不能互相 import）
 RECIPE.md                從零重建的說明（英文）
