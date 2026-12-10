@@ -10,6 +10,7 @@ Home 裡放的是不屬於任何 Space 的一般終端：點一下 Home，工作
 
 - **Home 入口**：在 Spaces 上方。點一下顯示 Home，再點一次回到原本畫面。
 - **自己的分頁**：按 **+** 新增一個從 `~` 啟動的終端；按 **×** 或滑鼠中鍵關閉。Home 至少會保留一個分頁。
+- **分頁右鍵選單**：在 Home 分頁上按右鍵，可以「在此資料夾開新分頁」「關閉分頁」「關閉其他分頁」，或把終端「移到 Space」，終端會繼續執行，成為該 Space 的新分頁。
 - **不屬於任何 Space**：Home 的終端不會出現在 Spaces 清單，也不會出現在任何 Space 的分頁裡。
 - **關掉視窗也會繼續跑**：和其他 Herdr 終端一樣由 herdr-core 保留，關閉視窗或更新 app 後仍在。
 - **一鍵回去**：點側邊欄任一個 Space 或 Agent 就會離開 Home，包括點目前已選中的 Space。
@@ -45,6 +46,7 @@ herdr-app do layout.switch '{"name":"home"}'
 | 顯示／隱藏 Home | 點側邊欄的 **Home** |
 | 新增 Home 分頁（從 `~` 啟動） | 按 Home 分頁列上的 **+** |
 | 關閉 Home 分頁 | 按選中分頁上的 **×**，或用滑鼠中鍵點分頁 |
+| 分頁選單 | 在 Home 分頁上按右鍵：New tab here、Move to space、Close other tabs、Close tab |
 | 回到 Space | 點任一個 Space 或 Agent，或再點一次 **Home** |
 
 可選的快捷鍵：以下指令可以寫在 `keys.json`，或用 `herdr-app do` 執行，預設沒有綁定任何按鍵。
@@ -65,6 +67,7 @@ herdr-app do layout.switch '{"name":"home"}'
 - 用 `hc run --bg --keep --no-parent --outlive-parent --label herdr.sidebar=1 --cwd ~`
   啟動 Home 的終端，並用 `hc get` 檢查終端是否已經結束。
 - 新增、移除 Home 分頁時，只會修改這個版面（`layout.set`）。
+- 「Move to space」會用 `hc label` 替終端加上 `herdr.space`／`herdr.tab` 標籤（並移除 `herdr.sidebar`），讓 Herdr 把它收進該 Space。
 - 不會連網，也不會讀取 Herdr 設定資料夾以外的檔案。
 
 ## 檔案

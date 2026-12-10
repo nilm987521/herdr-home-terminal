@@ -60,6 +60,11 @@ the shell runs (`nvim` → "Neovim"), else the folder's name, `~` at home. A
 - Commands for keys.json or `herdr-app do`: `home-side.new`,
   `home-side.close` (the selected Home tab, while Home is shown),
   `home-side.toggle`. No keys are bound by default.
+- **Right-click a Home tab** for a popup menu (same look as a space's menu):
+  *New tab here* (a shell in that tab's folder, placed right after it),
+  *Move to space* (swaps the list for this computer's spaces, with a row
+  back; picking one moves the terminal there as a new tab and shows it),
+  *Close other tabs* (only with 2+ tabs), *Close tab*.
 - Agent status doesn't change Home's look; Home shows no status dots.
 
 ## Built from
@@ -108,7 +113,17 @@ Mod: one, `home-side` (`place: "none"`): a copy of Herdr's shipped
   import `run` from it instead of from `"herdr"`. `spaces.js` also drops the
   space highlight while Home is shown (`soloShown()`).
 
-Programs run: `hc run`, `hc get`. No network, no files outside the app home.
+- Tab menu: right-click opens `openOverlay({mod: "home-side", kind: "popup",
+  props: {menu: "home-tab", tab}})`; `main.js` hands that to `HomeTabMenu` in
+  `menus.js`. The popup closes at once, so it can't run the action itself: it
+  pushes it on a queue in `home.js` (module code is shared by copies) and sends
+  `home-side.menu`, which the entry copy's command loop carries out.
+- Move to space: `hc label <t> herdr.space=<id> herdr.tab=tb<32 hex> herdr.sidebar=`
+  (an unknown tab id becomes a new tab; Herdr adopts the live terminal at
+  once), then drop its block from `solo`, go back, `space.select`, and
+  `tab.select` once `spaces()` lists the new tab. Local spaces only.
+
+Programs run: `hc run`, `hc get`, `hc label`. No network, no files outside the app home.
 
 ## Watch out
 

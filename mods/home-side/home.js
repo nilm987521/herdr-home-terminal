@@ -7,7 +7,7 @@
 // Navigation from the sidebar leaves Home through ./back.js.
 import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { nextCommand, layout, focused, terminals, run, hc, theme, checking, home, window, settings } from "herdr";
+import { nextCommand, layout, focused, terminals, run, hc, theme, checking, home, window, settings, spaces, openOverlay } from "herdr";
 
 const STACKS = { center: ["main", "solo"], tabbar: ["tabs", "solo-tabs"] };
 const HOME = "solo";
@@ -18,7 +18,7 @@ const findNode = (n, id) => {
   for (const c of n?.children ?? []) { const f = findNode(c, id); if (f) return f; }
   return null;
 };
-const homeTabs = (tree = layout()) => (findNode(tree, HOME)?.children ?? [])
+export const homeTabs = (tree = layout()) => (findNode(tree, HOME)?.children ?? [])
   .map(c => ({ id: c.id, address: c.content?.terminal })).filter(c => c.address);
 const activeTab = () => {
   const node = findNode(layout(), HOME);
@@ -44,9 +44,9 @@ function selectTab(tab) {
   run("pane.focus", { terminal: tab.address });
 }
 
-async function startTerminal() {
+async function startTerminal(cwd = home()) {
   const r = await hc(["run", "--bg", "--json", "--keep", "--no-parent", "--outlive-parent",
-    "--label", "herdr.sidebar=1", "--cwd", home()]);
+    "--label", "herdr.sidebar=1", "--cwd", cwd]);
   return JSON.parse(r.stdout).address;
 }
 
@@ -71,13 +71,22 @@ let armed = false;
 let changedAt = 0; // when the Home stack last changed
 let lastAutoStart = 0; // automatic starts (tidy) at most every 10 s, so a bad state can't loop
 
-function addTab(cx) {
+// `from`: start in that tab's folder and put the new tab right after it.
+function addTab(cx, from = null) {
   if (busy) return;
   busy = true;
   cx.spawn(async (cx) => {
     try {
-      const address = await startTerminal();
-      setHome(children => ({ children: [...children, block(address)], active: `home-${address}` }));
+      const cwd = from && terminals().find(t => t.address === from.address)?.cwd;
+      let address;
+      try { address = await startTerminal(cwd || home()); }
+      catch (e) { if (!cwd) throw e; address = await startTerminal(); }
+      setHome(children => {
+        const at = from ? children.findIndex(c => c.id === from.id) : -1;
+        const next = [...children];
+        next.splice(at < 0 ? next.length : at + 1, 0, block(address));
+        return { children: next, active: `home-${address}` };
+      });
       for (const [stack, [, on]] of Object.entries(STACKS)) run("layout.select", { stack, child: on });
       await cx.sleep(150);
       run("pane.focus", { terminal: address });
@@ -112,6 +121,84 @@ function closeTab(tab, cx) {
   });
 }
 
+function closeOthers(tab, cx) {
+  if (busy) return;
+  busy = true;
+  cx.spawn(async (cx) => {
+    try {
+      const others = homeTabs().filter(c => c.id !== tab.id);
+      setHome(children => ({ children: children.filter(c => c.id === tab.id), active: tab.id }));
+      for (const c of others) run("terminal.kill", { terminal: c.address });
+      await cx.sleep(150);
+      if (isShown()) run("pane.focus", { terminal: tab.address });
+    } catch (e) { console.log("home: could not close other tabs", String(e)); }
+    busy = false;
+    cx.notify();
+  });
+}
+
+// Hand a Home terminal to a space: with herdr.space / herdr.tab labels Herdr
+// adopts it there as a new tab (an unknown tab id becomes a new tab). The
+// terminal keeps running; only its Home tab goes.
+function moveToSpace(tab, spaceId, cx) {
+  if (busy) return;
+  const space = spaces().find(s => s.id === spaceId && !s.machine);
+  if (!space) return;
+  busy = true;
+  cx.spawn(async (cx) => {
+    try {
+      const tabId = "tb" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+      const tabs = homeTabs();
+      const at = tabs.findIndex(c => c.id === tab.id);
+      const fresh = tabs.length === 1 ? await startTerminal() : null;
+      await hc(["label", tab.address, `herdr.space=${spaceId}`, `herdr.tab=${tabId}`, "herdr.sidebar="]);
+      setHome((children, active) => {
+        const rest = children.filter(c => c.id !== tab.id);
+        if (fresh) rest.push(block(fresh));
+        const next = active === tab.id || !rest.some(c => c.id === active)
+          ? rest[Math.min(at, rest.length - 1)]?.id : active;
+        return { children: rest, active: next };
+      });
+      hide();
+      run("space.select", { id: spaceId });
+      // Wait for Herdr to pick the terminal up, then show its tab.
+      for (let i = 0; i < 20; i++) {
+        await cx.sleep(100);
+        if (spaces().find(s => s.id === spaceId)?.tabs.some(t => t.id === tabId)) break;
+      }
+      run("tab.select", { id: tabId });
+      run("pane.focus", { terminal: tab.address });
+    } catch (e) { console.log("home: could not move tab to space", String(e)); }
+    busy = false;
+    cx.notify();
+  });
+}
+
+// The tab menu is another copy of this mod (a popup) that closes right away, so
+// it queues its choice here (the module is shared by copies) and sends
+// `home-side.menu`; the sidebar entry's command loop carries it out.
+const requests = [];
+export function requestTabAction(request) {
+  requests.push(request);
+  run("home-side.menu");
+}
+function runRequests(cx) {
+  while (requests.length) {
+    const { action, tab: id, space } = requests.shift();
+    const tab = homeTabs().find(c => c.id === id);
+    if (!tab) continue;
+    if (action === "here") addTab(cx, tab);
+    else if (action === "close") closeTab(tab, cx);
+    else if (action === "others") closeOthers(tab, cx);
+    else if (action === "move") moveToSpace(tab, space, cx);
+  }
+}
+
+function openTabMenu(tab) {
+  const rows = Math.max(4, Math.min(spaces().filter(s => !s.machine).length + 1, 8));
+  openOverlay({ mod: "home-side", kind: "popup", width: 216, height: 19 + rows * 31, props: { menu: "home-tab", tab: tab.id } });
+}
+
 const tabName = (term) => {
   const program = term?.program;
   if (program && program.key !== "shell" && program.key !== "program") return program.name;
@@ -134,6 +221,7 @@ export class HomePart {
           if (c === "new") addTab(cx);
           else if (c === "close") { const a = activeTab(); if (a && isShown()) closeTab(a, cx); }
           else if (c === "toggle") { if (isShown()) hide(); else show(); }
+          else if (c === "menu") runRequests(cx);
           cx.notify();
         }
       });
@@ -269,6 +357,7 @@ export class HomePart {
         .on_mouse_down("left", stop)
         .on_click(() => selectTab(c))
         .on_mouse_down("middle", (_e, cx) => { cx.stop_propagation(); closeTab(c, cx); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openTabMenu(c); })
         .child(div().flex_none().opacity(on ? 1 : 0.6).child(icon))
         .child(div().min_w(0).max_w(170).truncate().child(tabName(term)))
         .when(on, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(t.dim).hover(s => s.text_color(t.foreground))

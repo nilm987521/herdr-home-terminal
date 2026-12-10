@@ -3,6 +3,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, exec, keys, machines, openOverlay, panes, props, setShared, shared, spaces, window } from "herdr";
 import { run, soloShown } from "./back.js";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place } from "./spaces.js";
+import { homeTabs, requestTabAction } from "./home.js";
 
 export function formatShortcut(keys, mac) {
   const labels = mac
@@ -195,4 +196,78 @@ function machinesFromSpaces() {
     if (!result.get(name) || space.active) result.set(name, space);
   }
   return result;
+}
+
+// Right-click menu on a Home tab. "Move to space" swaps the list for this
+// computer's spaces (Home terminals are local), with a row back.
+export class HomeTabMenu {
+  constructor(options, cx) {
+    this.tab = options.tab;
+    this.at = 0;
+    this.picking = false;
+    this.focus = cx.focus_handle();
+    this.focus.focus();
+    this.scroll = ScrollHandle.new();
+  }
+
+  act(action, space) {
+    closeOverlay(props().overlay);
+    requestTabAction({ action, tab: this.tab, space });
+  }
+
+  items() {
+    if (this.picking) {
+      const colors = shared("space.colors") ?? {};
+      return [
+        { label: "Move to space", icon: "chevron-left", back: true, action: () => { this.picking = false; this.at = 0; } },
+        ...spaces().filter(s => !s.machine).map(s => ({
+          label: s.name, mark: colors[s.id] ?? DEFAULT_COLOR, checked: s.active,
+          action: () => this.act("move", s.id),
+        })),
+      ];
+    }
+    const local = spaces().some(s => !s.machine);
+    return [
+      { label: "New tab here", icon: "plus", action: () => this.act("here") },
+      ...(local ? [{ label: "Move to space", icon: "layers", more: true, action: () => { this.picking = true; this.at = 1; } }] : []),
+      ...(homeTabs().length > 1 ? [{ label: "Close other tabs", icon: "x", separated: true, action: () => this.act("others") }] : []),
+      { label: "Close tab", icon: "x", separated: homeTabs().length <= 1, action: () => this.act("close") },
+    ];
+  }
+
+  render(t) {
+    const menu = this.items();
+    if (this.at >= menu.length) this.at = menu.length - 1;
+    return v_flex().id("home-tab-menu").track_focus(this.focus).w_full().h_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
+      .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
+      .on_key_down((e, cx) => {
+        if (e.key === "escape") {
+          if (this.picking) { this.picking = false; this.at = 0; }
+          else closeOverlay(props().overlay);
+        } else if (e.key === "left" && this.picking) {
+          this.picking = false; this.at = 0;
+        } else if (e.key === "up" || e.key === "down") {
+          this.at = (this.at + (e.key === "down" ? 1 : menu.length - 1)) % menu.length;
+          this.scroll.scroll_to_item(this.at);
+        } else if (e.key === "enter" || (e.key === "right" && menu[this.at]?.more)) {
+          menu[this.at]?.action();
+        } else return;
+        cx.stop_propagation();
+        cx.notify();
+      })
+      .children(menu.flatMap((item, i) => {
+        const row = h_flex().id(`home-menu-${this.picking ? "space" : "item"}-${i}`).h(31).px(8).gap(9).rounded(7).items_center().flex_none()
+          .text_color(item.back ? t.muted : t.foreground).when(i === this.at, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
+          .on_click((_e, cx) => { this.at = i; item.action(); cx.notify(); })
+          .child(item.mark
+            ? h_flex().size(14).flex_none().items_center().justify_center().child(div().size(10).rounded(3).bg(markFill(t, item.mark)))
+            : icon(item.icon, 14).text_color(t.muted))
+          .child(div().flex_1().truncate().child(item.label))
+          .when(Boolean(item.checked), el => el.child(icon("check", 14)))
+          .when(Boolean(item.more), el => el.child(icon("chevron-right", 11).text_color(t.dim)));
+        if (item.separated) return [v_flex().flex_none().child(div().mx(7).my(4).h(1).bg(t.border)).child(row)];
+        if (item.back) return [v_flex().flex_none().child(row).child(div().mx(7).my(4).h(1).bg(t.border))];
+        return [row];
+      }));
+  }
 }
