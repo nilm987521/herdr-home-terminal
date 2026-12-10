@@ -147,11 +147,20 @@ export class HomePart {
     if (!live.length) return; // not connected yet
     if (!findNode(layout(), HOME)) return; // no Home stack in this layout
     const tabs = homeTabs();
-    const gone = tabs.filter(c => c.address === ended || !live.some(t => t.address === c.address && !["exited", "finished"].includes(t.state)));
-    if (!gone.length && tabs.length) return;
+    const suspects = tabs.filter(c => c.address === ended || !live.some(t => t.address === c.address && !["exited", "finished"].includes(t.state)));
+    if (!suspects.length && tabs.length) return;
     busy = true;
     cx.spawn(async (cx) => {
       try {
+        // terminals() can lag behind a terminal that was just started: only drop
+        // a tab once the core itself says its terminal is gone.
+        const gone = [];
+        for (const c of suspects) {
+          if (c.address === ended) { gone.push(c); continue; }
+          try { if (JSON.parse((await hc(["get", c.address])).stdout).state !== "live") gone.push(c); }
+          catch (e) { if (/not.?found/i.test(String(e))) gone.push(c); }
+        }
+        if (!gone.length && tabs.length) return;
         let fresh = null;
         if (gone.length === tabs.length) {
           if (Date.now() - lastAutoStart < 10000) return;
