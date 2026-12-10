@@ -18,6 +18,8 @@ Home 裡放的是不屬於任何 Space 的一般終端：點一下 Home，工作
 - 在 Home 的終端輸入 `exit`，該分頁會自動關閉。
 - **Quick open（另一個 mod `quick-open`）**：像 IntelliJ IDEA 那樣連按兩次 Shift，用 fzf 模糊搜尋目前專案的檔案（右側預覽），
   按 Enter 在新分頁用 nvim 開啟，分頁以檔名命名；離開 nvim 分頁就會關閉。
+- **Search in project（另一個 mod `quick-grep`）**：邊打字邊用 ripgrep 搜尋整個專案的內容，預覽並標示命中的那一行，
+  按 Enter 在新分頁用 nvim 跳到 `檔案:行`。
 
 其他部分都和 Herdr 預設版面相同：Spaces、Agents、分頁列、Files / Changes，
 以及「設定 > Look」裡的版面選項。
@@ -33,9 +35,11 @@ cd herdr-home-terminal
 cp layouts/home.json ~/.config/herdr-app/layouts/
 cp -r mods/home-side ~/.config/herdr-app/mods/
 cp -r mods/quick-open ~/.config/herdr-app/mods/   # 選用
+cp -r mods/quick-grep ~/.config/herdr-app/mods/   # 選用，需要 quick-open
 
 herdr-app check ~/.config/herdr-app/mods/home-side
 herdr-app check ~/.config/herdr-app/mods/quick-open
+herdr-app check ~/.config/herdr-app/mods/quick-grep
 herdr-app do layout.switch '{"name":"home"}'
 ```
 
@@ -54,6 +58,7 @@ herdr-app do layout.switch '{"name":"home"}'
 | 分頁選單 | 在 Home 分頁上按右鍵：New tab here、Move to space、Close other tabs、Close tab |
 | 回到 Space | 點任一個 Space 或 Agent，或再點一次 **Home** |
 | Quick open | 連按兩次 Shift（需綁定，見下方），或在指令面板（`ctrl-shift-p`）找「Quick open file」 |
+| Search in project | `ctrl-shift-f`（需綁定，見下方），或在指令面板找「Search in project」 |
 
 可選的快捷鍵：以下指令可以寫在 `keys.json`，或用 `herdr-app do` 執行，預設沒有綁定任何按鍵。
 
@@ -81,13 +86,30 @@ herdr-app do layout.switch '{"name":"home"}'
 - Enter 開啟，Esc 關閉。
 - 需要 `fzf`、`jq`、`nvim`，以及 `git`（非必要）。
 
+### Search in project
+
+```json
+{
+  "global":   { "ctrl-shift-f": "mod.open:quick-grep" },
+  "terminal": { "ctrl-alt-f": "terminal.search" }
+}
+```
+
+`keys.json` 預設在 `terminal` 區段把 `ctrl-shift-f` 給了終端內搜尋，而 `terminal` 區段優先於 `global`，
+所以要把 `terminal` 裡的 `ctrl-shift-f` 刪掉，終端內搜尋改綁別的鍵（上例是 `ctrl-alt-f`）。
+
+- 每打一個字就重新執行 `rg`：smart case（全小寫不分大小寫）、遵守 `.gitignore`、搜尋隱藏檔但略過 `.git`，關鍵字是 regex。
+- 右側預覽有行號，捲到命中的行並反白。
+- Enter 在新分頁執行 `nvim +行號 檔案`，分頁名稱是 `檔名:行號`；Esc 關閉。
+- 需要 `rg`（ripgrep），以及 quick-open 的 `pick.sh`（兩個 mod 共用）。
+
 ## 它會執行什麼
 
 - 用 `hc run --bg --keep --no-parent --outlive-parent --label herdr.sidebar=1 --cwd ~`
   啟動 Home 的終端，並用 `hc get` 檢查終端是否已經結束。
 - 新增、移除 Home 分頁時，只會修改這個版面（`layout.set`）。
 - 「Move to space」會用 `hc label` 替終端加上 `herdr.space`／`herdr.tab` 標籤（並移除 `herdr.sidebar`），讓 Herdr 把它收進該 Space。
-- Quick open 用 `hc run --bg --rm` 在一個不屬於任何 Space 的隱藏終端執行 `pick.sh`（fzf），並在對話框中顯示；
+- Quick open 和 Search in project 用 `hc run --bg --rm` 在一個不屬於任何 Space 的隱藏終端執行 `pick.sh`（fzf），並在對話框中顯示；
   選好後用 `hc run --keep --label herdr.space=… --label herdr.tab=<新 id> -- nvim <檔案>` 開新分頁，
   再用 `tab.rename`、`tab.select` 命名並切過去。遠端機器上的 Space 改用 `tab.new`（離開 nvim 後會留下 shell）。
 - 不會連網。home-side 不會讀取 Herdr 設定資料夾以外的檔案；quick-open 會讀取目前專案的檔案清單和預覽內容。
@@ -101,7 +123,9 @@ mods/home-side/          側邊欄：Herdr 的 sheet-side，加上 Home
   back.js                從側邊欄切換 Space／Agent 時先離開 Home
 mods/quick-open/         Quick open：fzf 搜尋檔案，在新分頁用 nvim 開啟
   main.js                找專案根目錄、啟動 fzf 終端、顯示對話框
-  pick.sh                在終端裡跑 fzf，開啟選中的檔案
+  pick.sh                在終端裡跑 fzf（files／grep 兩種模式），開啟選中的檔案
+mods/quick-grep/         Search in project：rg 搜尋內容，跳到 file:line
+  main.js                quick-open/main.js 的複本，只有 MODE 不同（mod 不能互相 import）
 RECIPE.md                從零重建的說明（英文）
 preview.png              截圖
 ```

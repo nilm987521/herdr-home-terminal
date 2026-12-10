@@ -1,15 +1,19 @@
-// Quick open: fzf over the focused tab's project, in a dialog.
-// `mod.open:quick-open` (bound to shift shift) opens this mod as a tiny
+// Quick open / quick grep: fzf over the focused tab's project, in a dialog.
+// quick-grep/main.js is this file with another MODE (mods can't import from
+// each other's folders); keep the two the same below MODE.
+// `mod.open:<mod>` (e.g. bound to shift shift) opens this mod as a tiny
 // launcher popup: it finds the root (git top level, else the focused
 // terminal's folder), starts pick.sh in a hidden core terminal (no herdr.space
 // label, --rm), closes itself and shows that terminal in a dialog under a
 // title bar (this mod with props {bar}). pick.sh opens the pick in a new tab
-// running nvim, named after the file; quitting nvim closes the tab. The
-// dialog closes when fzf ends.
+// running nvim (at the matched line for grep), named after the file; quitting
+// nvim closes the tab. The dialog closes when fzf ends.
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, hc, focused, spaces, props, openOverlay, closeOverlay, notify, theme, home, appHome } from "herdr";
+
+const MODE = { mod: "quick-open", kind: "files", title: "Quick open", keys: "⏎ open · esc close" };
 
 let starting = false;
 
@@ -30,23 +34,23 @@ async function launch(overlay) {
     const root = await rootOf(f?.cwd || home());
     const dir = `${appHome()}/mods/quick-open`;
     const r = await hc(["run", "--bg", "--json", "--rm", "--no-parent", "--cwd", root, "--",
-      "sh", `${dir}/pick.sh`, root, space]);
+      "sh", `${dir}/pick.sh`, MODE.kind, root, space]);
     closeOverlay(overlay);
     if (r.code !== 0) {
-      notify({ title: "Quick open failed", body: (r.stderr || r.stdout).trim().slice(-400), level: "error" });
+      notify({ title: `${MODE.title} failed`, body: (r.stderr || r.stdout).trim().slice(-400), level: "error" });
       return;
     }
     const terminal = JSON.parse(r.stdout).address;
     openOverlay({
       kind: "dialog", modal: true, width: 900, height: 520,
       layout: { type: "column", children: [
-        { type: "block", size: { px: 34 }, content: { mod: "quick-open", props: { bar: true, root } } },
+        { type: "block", size: { px: 34 }, content: { mod: MODE.mod, props: { bar: true, root } } },
         { type: "block", content: { terminal } },
       ] },
     });
   } catch (e) {
     closeOverlay(overlay);
-    notify({ title: "Quick open failed", body: String(e), level: "error" });
+    notify({ title: `${MODE.title} failed`, body: String(e), level: "error" });
   } finally {
     starting = false;
   }
@@ -68,8 +72,8 @@ export default class QuickOpen extends View {
     const t = theme();
     const root = props()?.root ?? "";
     return h_flex().size_full().px(14).gap(10).items_center().bg(t.chrome).border_b(1).border_color(t.border).text_size(12.5)
-      .child(div().text_color(t.foreground).font_semibold().child("Quick open"))
+      .child(div().text_color(t.foreground).font_semibold().child(MODE.title))
       .child(div().flex_1().truncate().text_color(t.dim).child(shortPath(root)))
-      .child(div().flex_none().text_color(t.dim).child("⏎ open · esc close"));
+      .child(div().flex_none().text_color(t.dim).child(MODE.keys));
   }
 }

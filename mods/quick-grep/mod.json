@@ -1,0 +1,2 @@
+{ "place": "none", "title": "Search in project", "overlay": { "kind": "popup", "at": "top", "width": 2, "height": 2, "frame": "none" },
+  "palette": [{ "title": "Search in project", "command": "mod.open", "args": { "name": "quick-grep" }, "words": "rg ripgrep grep find text" }] }
