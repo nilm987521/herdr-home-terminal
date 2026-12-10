@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { closeOverlay, exec, keys, machines, openOverlay, panes, props, setShared, shared, spaces, window } from "herdr";
+import { appHome, closeOverlay, exec, keys, knownAgents, machines, openOverlay, panes, props, readTextFile, run as rawRun, setShared, shared, spaces, window } from "herdr";
 import { run, soloShown } from "./back.js";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place } from "./spaces.js";
 import { homeTabs, requestTabAction } from "./home.js";
@@ -53,8 +53,19 @@ export function formatShortcut(keys, mac) {
 }
 
 export function icon(name, size) {
-  return svg(`mods/workspace-chrome/${name}.svg`).size(size).flex_none();
+  return svg(name.includes("/") ? name : `mods/workspace-chrome/${name}.svg`).size(size).flex_none();
 }
+
+// Other mods this menu opens tabs of, when they're installed: herdr-chat's
+// `chat` (the agents its launcher offers) and herdr-gitview's `gitview-tab`.
+const CHAT_AGENTS = [
+  { id: "claude", label: "Claude Code", keys: ["claude", "claude-code"] },
+  { id: "pi", label: "Pi", keys: ["pi"] },
+  { id: "codex", label: "Codex", keys: ["codex"] },
+  { id: "agy", label: "Antigravity", keys: ["agy", "antigravity"] },
+];
+const hasMod = async (name) => (await readTextFile(`${appHome()}/mods/${name}/mod.json`)) !== null;
+const hex = (n) => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join("");
 
 export class SidebarMenu {
   constructor(options, cx) {
@@ -71,6 +82,22 @@ export class SidebarMenu {
       return;
     }
     const space = spaces().find(s => s.id === options.space);
+    this.chatOpen = false;
+    cx.spawn(async cx => {
+      try {
+        const [chat, gitview] = await Promise.all([hasMod("chat"), hasMod("gitview-tab")]);
+        this.gitview = gitview;
+        if (chat && !space?.machine) {
+          // new-chat's last answer first (shared), then knownAgents' own.
+          const cached = shared("new-chat.installed");
+          if (cached && typeof cached === "object") this.chatAgents = CHAT_AGENTS.filter(a => cached[a.id]);
+          cx.notify();
+          const known = await knownAgents();
+          this.chatAgents = CHAT_AGENTS.filter(a => known.some(k => a.keys.includes(k.key) && k.installed !== false));
+        }
+        cx.notify();
+      } catch {}
+    });
     const cwd = space && place(space, panes());
     if (!cwd) return;
     cx.spawn(async cx => {
@@ -123,8 +150,28 @@ export class SidebarMenu {
         ...(action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }),
         props: { space: id, action } });
     } });
+    // Show the space first (this also leaves Home), then open the tab there.
+    const chat = agent => {
+      closeOverlay(props().overlay);
+      const space = spaces().find(s => s.id === id);
+      if (!space) return;
+      run("space.select", { id });
+      const cwd = place(space, panes());
+      rawRun("tab.new", { name: agent, space: id, mod: "chat",
+        props: { chat: `c-${hex(8)}`, provider: agent, ...(cwd ? { cwd } : {}) } });
+    };
+    const chats = this.chatAgents ?? [];
     return [
-      command("Rename", "square-pen", "space.rename"),
+      ...(chats.length ? [
+        { label: "New chat", icon: "mods/chat/icons/message.svg", more: true, action: () => { this.chatOpen = !this.chatOpen; } },
+        ...(this.chatOpen ? chats.map(a => ({ label: a.label, icon: `mods/chat/icons/providers/${a.id}.svg`, indent: true, action: () => chat(a.id) })) : []),
+      ] : []),
+      ...(this.gitview ? [{ label: "New gitview tab", icon: "git-compare", action: () => {
+        closeOverlay(props().overlay);
+        run("space.select", { id });
+        rawRun("mod.open", { name: "gitview-tab" });
+      } }] : []),
+      { ...command("Rename", "square-pen", "space.rename"), separated: chats.length > 0 || Boolean(this.gitview) },
       ...(this.git ? [worktree("New worktree", "new"), worktree("Open worktree", "open")] : []),
       ...(this.git === "linked" ? [worktree("Remove worktree", "remove")] : []),
       { label: "Color", icon: "circle-check", action: () => { this.colors = !this.colors; this.colorAt = -1; } },
@@ -164,7 +211,7 @@ export class SidebarMenu {
       })
       .children(menu.flatMap((item, i) => {
         const color = item.label === "Color";
-        const row = h_flex().id(`menu-item-${i}`).h(31).px(8).gap(9).rounded(7).items_center().flex_none()
+        const row = h_flex().id(`menu-item-${i}`).h(31).px(8).when(Boolean(item.indent), el => el.pl(31)).gap(9).rounded(7).items_center().flex_none()
           .text_color(t.foreground).when(i === this.at, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
           .on_click((_e, cx) => {
             this.at = i;
@@ -175,7 +222,8 @@ export class SidebarMenu {
           .child(div().flex_1().truncate().child(item.label))
           .when(Boolean(item.hint), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(item.hint)))
           .when(item.checked, el => el.child(icon("check", 14)))
-          .when(color, el => el.child(icon(`chevron-${this.colors ? "down" : "right"}`, 11).text_color(t.dim)));
+          .when(color, el => el.child(icon(`chevron-${this.colors ? "down" : "right"}`, 11).text_color(t.dim)))
+          .when(Boolean(item.more), el => el.child(icon(`chevron-${this.chatOpen ? "down" : "right"}`, 11).text_color(t.dim)));
         if (item.separated) return [v_flex().flex_none().child(div().mx(7).my(4).h(1).bg(t.border)).child(row)];
         if (!color || !this.colors) return [row];
         return [row, h_flex().h(33).px(6).gap(3).items_center().children(PALETTE.map(([token, name], j) =>
